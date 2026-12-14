@@ -1,0 +1,419 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<title>Thermostat</title>
+<style>
+  :root{
+    --bg:#0e1013; --card:#1a1d22; --card2:#22262c;
+    --text:#f2f3f5; --muted:#8a8f98;
+    --heat:#ff9a3d; --cool:#4da3ff; --idle:#5c6370;
+    --accent:#f2f3f5; --danger:#ff5c5c;
+    --radius:20px;
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
+  html,body{height:100%;}
+  body{
+    margin:0; background:var(--bg); color:var(--text);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+    padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+    min-height:100%;
+    display:flex; flex-direction:column;
+  }
+  #app{flex:1; display:flex; flex-direction:column; max-width:480px; margin:0 auto; width:100%; padding:24px 20px 40px;}
+
+  header{display:flex; align-items:center; justify-content:space-between; margin-bottom:18px;}
+  header h1{font-size:20px; font-weight:600; margin:0;}
+  header .sub{color:var(--muted); font-size:13px; margin-top:2px;}
+  .icon-btn{
+    background:var(--card); border:none; color:var(--text);
+    width:40px; height:40px; border-radius:12px; font-size:18px;
+    display:flex; align-items:center; justify-content:center; cursor:pointer;
+  }
+
+  .device-picker{display:flex; gap:8px; overflow-x:auto; margin-bottom:16px; padding-bottom:2px;}
+  .device-chip{
+    flex:0 0 auto; background:var(--card); color:var(--muted); border:none;
+    padding:8px 14px; border-radius:999px; font-size:13px; cursor:pointer;
+  }
+  .device-chip.active{background:var(--text); color:var(--bg); font-weight:600;}
+
+  .dial-wrap{
+    background:var(--card); border-radius:28px; padding:36px 20px;
+    display:flex; flex-direction:column; align-items:center; gap:18px;
+    margin-bottom:16px;
+  }
+  .state-pill{
+    font-size:12px; letter-spacing:.06em; text-transform:uppercase;
+    padding:5px 12px; border-radius:999px; background:var(--card2); color:var(--muted);
+    font-weight:600;
+  }
+  .state-pill.heat{color:var(--heat);}
+  .state-pill.cool{color:var(--cool);}
+
+  .temp-row{display:flex; align-items:center; gap:28px;}
+  .temp-btn{
+    width:54px; height:54px; border-radius:50%; border:none;
+    background:var(--card2); color:var(--text); font-size:26px; font-weight:300;
+    display:flex; align-items:center; justify-content:center; cursor:pointer;
+  }
+  .temp-btn:active{background:#2c3137;}
+  .temp-center{text-align:center; min-width:140px;}
+  .target-temp{font-size:72px; font-weight:200; line-height:1; letter-spacing:-2px;}
+  .target-label{color:var(--muted); font-size:12px; margin-top:4px;}
+
+  .current-row{display:flex; gap:28px; color:var(--muted); font-size:14px;}
+  .current-row b{color:var(--text); font-weight:600;}
+
+  .tiles{display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:16px;}
+  .tile{background:var(--card); border-radius:16px; padding:14px 16px;}
+  .tile .label{color:var(--muted); font-size:11px; text-transform:uppercase; letter-spacing:.05em;}
+  .tile .value{font-size:22px; font-weight:600; margin-top:4px;}
+
+  .mode-row{display:flex; gap:8px; margin-bottom:10px;}
+  .mode-btn{
+    flex:1; padding:12px; border-radius:14px; border:none; background:var(--card);
+    color:var(--muted); font-size:14px; font-weight:600; cursor:pointer;
+  }
+  .mode-btn.active{background:var(--text); color:var(--bg);}
+
+  footer{margin-top:auto; text-align:center; color:var(--muted); font-size:12px; padding-top:18px;}
+  footer button{background:none; border:none; color:var(--muted); text-decoration:underline; font-size:12px; cursor:pointer;}
+
+  .toast{
+    position:fixed; left:50%; bottom:28px; transform:translateX(-50%);
+    background:#2c3137; color:var(--text); padding:10px 18px; border-radius:999px;
+    font-size:13px; opacity:0; pointer-events:none; transition:opacity .2s;
+    max-width:90%; text-align:center;
+  }
+  .toast.show{opacity:1;}
+
+  .screen{display:none; flex-direction:column; gap:14px;}
+  .screen.active{display:flex;}
+  label.field-label{font-size:13px; color:var(--muted); margin-bottom:6px; display:block;}
+  input[type=password], input[type=text]{
+    width:100%; background:var(--card); border:1px solid #2c3137; color:var(--text);
+    padding:14px; border-radius:12px; font-size:15px;
+  }
+  .primary-btn{
+    background:var(--text); color:var(--bg); border:none; padding:14px;
+    border-radius:14px; font-size:15px; font-weight:600; cursor:pointer;
+  }
+  .ghost-btn{
+    background:none; border:1px solid #2c3137; color:var(--text); padding:14px;
+    border-radius:14px; font-size:14px; cursor:pointer;
+  }
+  .help{color:var(--muted); font-size:13px; line-height:1.5;}
+  .help ol{padding-left:18px; margin:8px 0;}
+  .spinner{
+    width:16px; height:16px; border:2px solid #444; border-top-color:var(--text);
+    border-radius:50%; display:inline-block; animation:spin .7s linear infinite;
+  }
+  @keyframes spin{to{transform:rotate(360deg);}}
+  @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div id="app">
+
+  <!-- Setup screen -->
+  <section id="setup" class="screen">
+    <header><h1>Connect your thermostat</h1></header>
+    <p class="help">
+      Generate an API key once, then paste it below. This stays only on this
+      device — it is never sent anywhere except nolongerevil.com.
+    </p>
+    <div class="help">
+      <ol>
+        <li>Open <b>nolongerevil.com</b> → Settings → <b>API Keys</b></li>
+        <li>Tap <b>Generate New Key</b></li>
+        <li>Check both <b>read</b> and <b>write</b> scopes</li>
+        <li>Copy the key (starts with <code>nle_</code>) — it's shown once</li>
+      </ol>
+    </div>
+    <div>
+      <label class="field-label">API key</label>
+      <input id="apiKeyInput" type="password" placeholder="nle_...">
+    </div>
+    <button class="primary-btn" onclick="saveKey()">Connect</button>
+    <div id="setupError" class="help" style="color:var(--danger);"></div>
+  </section>
+
+  <!-- Main dashboard -->
+  <section id="main" class="screen">
+    <header>
+      <div>
+        <h1 id="deviceName">Thermostat</h1>
+        <div class="sub" id="lastUpdated">—</div>
+      </div>
+      <button class="icon-btn" onclick="showSettings()">⚙︎</button>
+    </header>
+
+    <div class="device-picker" id="devicePicker"></div>
+
+    <div class="dial-wrap">
+      <div class="state-pill" id="statePill">—</div>
+      <div class="temp-row">
+        <button class="temp-btn" onclick="nudge(-1)">–</button>
+        <div class="temp-center">
+          <div class="target-temp" id="targetTemp">--</div>
+          <div class="target-label">target °F</div>
+        </div>
+        <button class="temp-btn" onclick="nudge(1)">+</button>
+      </div>
+      <div class="current-row">
+        <span>Indoor <b id="currentTemp">--°</b></span>
+      </div>
+    </div>
+
+    <div class="tiles" id="extraTiles"></div>
+
+    <div class="mode-row">
+      <button class="mode-btn" id="modeHeat" onclick="setMode('heat')">Heat</button>
+      <button class="mode-btn" id="modeCool" onclick="setMode('cool')">Cool</button>
+    </div>
+
+    <footer>
+      Updates every 30s · <button onclick="refreshStatus(true)">refresh now</button>
+    </footer>
+  </section>
+
+  <!-- Settings screen -->
+  <section id="settings" class="screen">
+    <header><h1>Settings</h1></header>
+    <button class="ghost-btn" onclick="showMain()">← Back</button>
+    <div>
+      <label class="field-label">API key</label>
+      <input id="apiKeyInput2" type="password" placeholder="nle_...">
+    </div>
+    <button class="primary-btn" onclick="saveKey(true)">Save key</button>
+    <button class="ghost-btn" onclick="forgetKey()">Disconnect / clear key</button>
+  </section>
+
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+const API_BASE = 'https://nolongerevil.com/api/v1';
+let apiKey = localStorage.getItem('nle_api_key') || '';
+let devices = [];
+let activeDeviceId = localStorage.getItem('nle_active_device') || null;
+let pollTimer = null;
+let currentMode = 'heat'; // mode we last set/observed, used when nudging temp
+
+function $(id){ return document.getElementById(id); }
+
+function showScreen(id){
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  $(id).classList.add('active');
+}
+function showMain(){ showScreen('main'); }
+function showSettings(){
+  $('apiKeyInput2').value = '';
+  showScreen('settings');
+}
+function toast(msg){
+  const t = $('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(toast._t);
+  toast._t = setTimeout(() => t.classList.remove('show'), 2200);
+}
+
+async function api(path, opts={}){
+  const res = await fetch(API_BASE + path, {
+    ...opts,
+    headers: {
+      'Authorization': 'Bearer ' + apiKey,
+      'Content-Type': 'application/json',
+      ...(opts.headers||{})
+    }
+  });
+  if (res.status === 401) throw new Error('Invalid or expired API key');
+  if (res.status === 403) throw new Error("You don't have access to this device");
+  if (res.status === 429) throw new Error('Rate limited — try again in a moment');
+  if (!res.ok) {
+    let msg = 'Request failed (' + res.status + ')';
+    try { const j = await res.json(); if (j.error) msg = j.error; } catch(e){}
+    throw new Error(msg);
+  }
+  if (res.status === 204) return null;
+  return res.json();
+}
+
+function saveKey(fromSettings){
+  const val = (fromSettings ? $('apiKeyInput2').value : $('apiKeyInput').value).trim();
+  if (!val.startsWith('nle_')) {
+    const err = fromSettings ? null : $('setupError');
+    if (err) err.textContent = 'That doesn\'t look like a valid key (should start with nle_).';
+    else toast('That doesn\'t look like a valid key');
+    return;
+  }
+  apiKey = val;
+  localStorage.setItem('nle_api_key', apiKey);
+  if (fromSettings) { toast('Key saved'); showMain(); }
+  loadDevices();
+}
+
+function forgetKey(){
+  localStorage.removeItem('nle_api_key');
+  localStorage.removeItem('nle_active_device');
+  apiKey = ''; activeDeviceId = null; devices = [];
+  clearInterval(pollTimer);
+  showScreen('setup');
+}
+
+async function loadDevices(){
+  try {
+    const data = await api('/devices');
+    devices = data.devices || [];
+    if (!devices.length) {
+      toast('No devices found on this account');
+      return;
+    }
+    if (!activeDeviceId || !devices.find(d => d.id === activeDeviceId)) {
+      activeDeviceId = devices[0].id;
+    }
+    localStorage.setItem('nle_active_device', activeDeviceId);
+    renderDevicePicker();
+    showMain();
+    refreshStatus(true);
+    clearInterval(pollTimer);
+    pollTimer = setInterval(() => refreshStatus(false), 30000);
+  } catch (e) {
+    $('setupError') && ($('setupError').textContent = e.message);
+    toast(e.message);
+    if (e.message.includes('Invalid')) showScreen('setup');
+  }
+}
+
+function renderDevicePicker(){
+  const wrap = $('devicePicker');
+  wrap.innerHTML = '';
+  if (devices.length < 2) return;
+  devices.forEach(d => {
+    const b = document.createElement('button');
+    b.className = 'device-chip' + (d.id === activeDeviceId ? ' active' : '');
+    b.textContent = d.name || d.serial.slice(-4);
+    b.onclick = () => {
+      activeDeviceId = d.id;
+      localStorage.setItem('nle_active_device', activeDeviceId);
+      renderDevicePicker();
+      refreshStatus(true);
+    };
+    wrap.appendChild(b);
+  });
+}
+
+function cToF(c){ return c * 9/5 + 32; }
+function fToC(f){ return (f - 32) * 5/9; }
+
+async function refreshStatus(showToast){
+  if (!activeDeviceId) return;
+  try {
+    const data = await api('/thermostat/' + activeDeviceId + '/status');
+    const dev = devices.find(d => d.id === activeDeviceId);
+    $('deviceName').textContent = (dev && dev.name) || data.device.name || 'Thermostat';
+
+    const sharedKey = Object.keys(data.state || {}).find(k => k.startsWith('shared.'));
+    const shared = sharedKey ? data.state[sharedKey].value : {};
+    const deviceKey = Object.keys(data.state || {}).find(k => k.startsWith('device.'));
+    const deviceState = deviceKey ? data.state[deviceKey].value : {};
+
+    currentMode = shared.target_temperature_type || currentMode;
+
+    const scale = (deviceState.temperature_scale || 'C');
+    const toDisplay = (c) => scale === 'F' ? Math.round(cToF(c)) : Math.round(c);
+    const unit = scale === 'F' ? '°F' : '°C';
+
+    if (typeof shared.target_temperature === 'number') {
+      $('targetTemp').textContent = toDisplay(shared.target_temperature);
+      $('targetTemp').nextElementSibling.textContent = 'target ' + unit;
+    }
+    if (typeof shared.current_temperature === 'number') {
+      $('currentTemp').textContent = toDisplay(shared.current_temperature) + '°';
+    }
+
+    const pill = $('statePill');
+    pill.classList.remove('heat','cool');
+    if (shared.hvac_heater_state) { pill.textContent = 'Heating'; pill.classList.add('heat'); }
+    else if (shared.hvac_ac_state) { pill.textContent = 'Cooling'; pill.classList.add('cool'); }
+    else { pill.textContent = 'Idle'; }
+
+    $('modeHeat').classList.toggle('active', currentMode === 'heat');
+    $('modeCool').classList.toggle('active', currentMode === 'cool');
+    if (!shared.can_cool) $('modeCool').style.display = 'none'; else $('modeCool').style.display = '';
+    if (!shared.can_heat) $('modeHeat').style.display = 'none'; else $('modeHeat').style.display = '';
+
+    // Any extra fields the API happens to include but doesn't formally document
+    const tiles = $('extraTiles');
+    tiles.innerHTML = '';
+    const maybe = [
+      ['Humidity', shared.current_humidity, '%'],
+      ['Outdoor', shared.outdoor_temperature != null ? toDisplay(shared.outdoor_temperature) : null, '°'],
+    ];
+    maybe.forEach(([label, val, suf]) => {
+      if (val === null || val === undefined) return;
+      const t = document.createElement('div');
+      t.className = 'tile';
+      t.innerHTML = '<div class="label">'+label+'</div><div class="value">'+val+suf+'</div>';
+      tiles.appendChild(t);
+    });
+
+    $('lastUpdated').textContent = 'Updated ' + new Date().toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'});
+    if (showToast) toast('Updated');
+  } catch (e) {
+    toast(e.message);
+    if (e.message.includes('Invalid')) showScreen('setup');
+  }
+}
+
+let nudgeTimer = null;
+let pendingTarget = null;
+function nudge(delta){
+  const el = $('targetTemp');
+  let cur = pendingTarget !== null ? pendingTarget : parseInt(el.textContent, 10);
+  if (isNaN(cur)) cur = 70;
+  cur += delta;
+  pendingTarget = cur;
+  el.textContent = cur;
+  clearTimeout(nudgeTimer);
+  nudgeTimer = setTimeout(() => commitTarget(cur), 600);
+}
+
+async function commitTarget(value){
+  pendingTarget = null;
+  try {
+    await api('/thermostat/' + activeDeviceId + '/temperature', {
+      method: 'POST',
+      body: JSON.stringify({ value, mode: currentMode, scale: 'F' })
+    });
+    refreshStatus(false);
+  } catch (e) {
+    toast(e.message);
+  }
+}
+
+async function setMode(mode){
+  if (mode === currentMode) return;
+  currentMode = mode;
+  $('modeHeat').classList.toggle('active', mode === 'heat');
+  $('modeCool').classList.toggle('active', mode === 'cool');
+  try {
+    const curTarget = parseInt($('targetTemp').textContent, 10) || 70;
+    await api('/thermostat/' + activeDeviceId + '/temperature', {
+      method: 'POST',
+      body: JSON.stringify({ value: curTarget, mode, scale: 'F' })
+    });
+    refreshStatus(true);
+  } catch (e) {
+    toast(e.message);
+  }
+}
+
+// Boot
+if (apiKey) { loadDevices(); } else { showScreen('setup'); }
+</script>
+</body>
+</html>
